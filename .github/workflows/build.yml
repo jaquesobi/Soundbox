@@ -52,19 +52,28 @@ jobs:
           name: SoundBox-apk
           path: SoundBox.apk
 
-      - name: Publier l'APK (release « latest »)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest SoundBox.apk --target "$GITHUB_SHA" \
-            --title "SoundBox 1.${{ github.run_number }}" \
-            --notes "APK Android construit automatiquement à partir du dépôt (sons du dossier sons/ inclus)."
-
       - uses: actions/upload-pages-artifact@v3
         if: github.event.repository.private == false
         with:
           path: dist
+
+      - name: Publier l'APK (release « latest »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # L'API GitHub échoue parfois ponctuellement : on réessaie avant d'abandonner.
+          publish() {
+            if gh release view latest >/dev/null 2>&1; then
+              gh release upload latest SoundBox.apk --clobber &&
+              gh release edit latest --title "SoundBox 1.${{ github.run_number }}" --target "$GITHUB_SHA"
+            else
+              gh release create latest SoundBox.apk --target "$GITHUB_SHA" \
+                --title "SoundBox 1.${{ github.run_number }}" \
+                --notes "APK Android construit automatiquement à partir du dépôt (sons du dossier sons/ inclus)."
+            fi
+          }
+          for i in 1 2 3 4; do publish && exit 0; sleep 15; done
+          exit 1
 
   # Version web pour les invités (GitHub Pages) : uniquement si le dépôt est public.
   pages:
