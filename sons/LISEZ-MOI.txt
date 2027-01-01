@@ -1,0 +1,3 @@
+Déposez ici vos fichiers audio (mp3, wav, ogg, m4a, aac, flac, opus).
+Chaque fichier devient un pad ; le nom du fichier devient le nom du pad
+("01_Air-horn.mp3" s'affiche "Air horn", le préfixe numérique sert à l'ordre).

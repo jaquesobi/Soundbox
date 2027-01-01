@@ -1,0 +1,82 @@
+name: Construire SoundBox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Assembler la page web et les sons
+        env:
+          SOUNDBOX_VERSION: ${{ github.run_number }}
+        run: |
+          npm ci
+          node scripts/build.mjs
+          mkdir -p android/app/src/main/assets
+          cp -r dist/. android/app/src/main/assets/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compiler l'APK
+        run: |
+          gradle -p android assembleRelease \
+            -PversionCode=${{ github.run_number }} -PversionName=1.${{ github.run_number }}
+          cp android/app/build/outputs/apk/release/app-release.apk SoundBox.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundBox-apk
+          path: SoundBox.apk
+
+      - name: Publier l'APK (release « latest »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest SoundBox.apk --target "$GITHUB_SHA" \
+            --title "SoundBox 1.${{ github.run_number }}" \
+            --notes "APK Android construit automatiquement à partir du dépôt (sons du dossier sons/ inclus)."
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event.repository.private == false
+        with:
+          path: dist
+
+  # Version web pour les invités (GitHub Pages) : uniquement si le dépôt est public.
+  pages:
+    needs: apk
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

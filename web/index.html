@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0c16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SoundBox</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#0e0c16; --panel:#191626; --panel2:#231f35; --line:#332d4d;
+    --text:#f3f0ff; --muted:#a59fc4; --accent:#ffb020; --ok:#3ddc84; --warn:#ff6b5e;
+    --r:18px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(120% 60% at 50% 0%,#241b45 0%,var(--bg) 60%) fixed var(--bg);
+    color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  }
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+  [hidden]{display:none!important}
+  .screen{
+    min-height:100%;display:flex;flex-direction:column;max-width:640px;margin:0 auto;
+    padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
+  }
+  h1{font-size:34px;letter-spacing:-.02em;margin:0;font-weight:800}
+  h1 b{color:var(--accent)}
+  h2{font-size:19px;margin:0 0 10px}
+  p{margin:0}
+  .muted{color:var(--muted);font-size:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;
+    border-radius:14px;background:var(--panel2);border:1px solid var(--line);font-weight:650;
+  }
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#1b1300}
+  .btn.danger{color:var(--warn)}
+  .btn.small{min-height:40px;padding:0 14px;font-size:14px}
+  .btn.active{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .btn:active{transform:scale(.97)}
+  .field{
+    width:100%;min-height:48px;padding:0 14px;border-radius:14px;background:var(--bg);
+    border:1px solid var(--line);user-select:text;-webkit-user-select:text;
+  }
+  .field:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .row{display:flex;gap:10px;align-items:center}
+  .grow{flex:1;min-width:0}
+
+  /* accueil */
+  #home{justify-content:center;gap:16px}
+  #home .hero{margin-bottom:6px}
+  #codeIn{text-transform:uppercase;letter-spacing:.25em;font-weight:700;text-align:center}
+
+  /* barre du haut */
+  .top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .top .title{font-weight:800;font-size:20px;letter-spacing:-.01em}
+  .chip{
+    display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border-radius:99px;
+    background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--muted);white-space:nowrap;
+  }
+  .chip i{width:8px;height:8px;border-radius:50%;background:#6b6688}
+  .chip.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .chip.warn i{background:var(--accent)}
+  .activity{min-height:22px;font-size:14px;color:var(--muted);margin-bottom:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .activity b{color:var(--text)}
+
+  /* pads */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;flex:1}
+  @media (min-width:520px){.grid{grid-template-columns:repeat(4,1fr)}}
+  .pad{
+    --c:#7c5cff;position:relative;aspect-ratio:1;border-radius:var(--r);padding:8px;
+    background:var(--c);
+    background:linear-gradient(155deg,color-mix(in srgb,var(--c) 88%,#fff),color-mix(in srgb,var(--c) 72%,#000));
+    color:#fff;font-weight:750;font-size:15px;line-height:1.15;text-shadow:0 1px 2px rgba(0,0,0,.45);
+    display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;
+    box-shadow:inset 0 -5px 0 rgba(0,0,0,.22),0 4px 14px rgba(0,0,0,.35);
+    transition:transform .06s,box-shadow .12s;
+  }
+  .pad span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .pad:active,.pad.on{transform:scale(.95)}
+  .pad.on{box-shadow:0 0 0 3px #fff,0 0 30px var(--c)}
+  .editing .pad{outline:2px dashed rgba(255,255,255,.7);outline-offset:-6px}
+  .empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 10px}
+
+  /* barre du bas */
+  .bottom{
+    position:sticky;bottom:0;margin-top:14px;padding-top:10px;display:flex;flex-direction:column;gap:10px;
+    background:linear-gradient(transparent,var(--bg) 22%);
+  }
+  input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+
+  /* panneaux */
+  .overlay{position:fixed;inset:0;background:rgba(5,4,10,.72);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+  .sheet{
+    width:100%;max-width:640px;max-height:92%;overflow:auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 18px);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .qr{align-self:center;background:#fff;border-radius:14px;padding:10px;line-height:0}
+  .qr svg{width:200px;height:200px}
+  .bigcode{font-size:40px;font-weight:800;letter-spacing:.2em;text-align:center;color:var(--accent);user-select:text;-webkit-user-select:text}
+  .link{font-size:13px;color:var(--muted);word-break:break-all;text-align:center;user-select:text;-webkit-user-select:text}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .sw{width:38px;height:38px;border-radius:50%;background:var(--c);border:3px solid transparent}
+  .sw.sel{border-color:#fff}
+  label.lbl{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  .switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .switch input{width:22px;height:22px;accent-color:var(--accent)}
+  #toast{
+    position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);z-index:20;
+    background:#fff;color:#111;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;max-width:88%;text-align:center;
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ───────── Accueil ───────── -->
+<main id="home" class="screen">
+  <div class="hero">
+    <h1>Sound<b>Box</b></h1>
+    <p class="muted">Des sons par-dessus la musique, déclenchés par tout le monde.</p>
+  </div>
+
+  <section class="card">
+    <h2>Je diffuse la musique</h2>
+    <p class="muted" style="margin-bottom:12px">Ce téléphone est connecté à l'enceinte : c'est lui qui jouera les sons.</p>
+    <button class="btn primary" id="goHost" style="width:100%">Démarrer comme hôte</button>
+  </section>
+
+  <section class="card">
+    <h2>Je suis invité</h2>
+    <p class="muted" style="margin-bottom:12px">Télécommande : aucun son ne sort de ce téléphone.</p>
+    <label class="lbl" for="nameIn">Ton pseudo</label>
+    <input class="field" id="nameIn" maxlength="16" autocomplete="off" placeholder="Pseudo" style="margin-bottom:10px">
+    <label class="lbl" for="codeIn">Code de la salle</label>
+    <div class="row">
+      <input class="field grow" id="codeIn" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
+      <button class="btn" id="goRemote">Rejoindre</button>
+    </div>
+  </section>
+</main>
+
+<!-- ───────── Hôte ───────── -->
+<main id="host" class="screen" hidden>
+  <div class="top">
+    <span class="title grow">Sound<b style="color:var(--accent)">Box</b></span>
+    <span class="chip" id="hostChip"><i></i><span>Solo</span></span>
+    <button class="btn small primary" id="inviteBtn">Inviter</button>
+  </div>
+  <div class="activity" id="activity">Touche un pad pour jouer un son.</div>
+  <div class="grid" id="hostGrid"></div>
+  <div class="bottom">
+    <div class="row">
+      <span class="muted">Volume</span>
+      <input type="range" id="masterVol" min="0" max="100" step="1" aria-label="Volume des sons">
+    </div>
+    <div class="row">
+      <button class="btn danger grow" id="stopBtn">■ Stop</button>
+      <button class="btn grow" id="addBtn">+ Sons</button>
+      <button class="btn grow" id="editBtn">Modifier</button>
+    </div>
+    <input type="file" id="fileIn" accept="audio/*" multiple hidden>
+  </div>
+</main>
+
+<!-- ───────── Télécommande ───────── -->
+<main id="remote" class="screen" hidden>
+  <div class="top">
+    <span class="title grow">Salle <b id="remoteCode" style="color:var(--accent)"></b></span>
+    <span class="chip" id="remoteChip"><i></i><span>Connexion…</span></span>
+    <button class="btn small" id="leaveBtn">Quitter</button>
+  </div>
+  <div class="activity" id="remoteInfo"></div>
+  <div class="grid" id="remoteGrid"></div>
+</main>
+
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet"></div></div>
+<div id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/mqtt.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ════════ Utilitaires ════════ */
+const $ = s => document.querySelector(s);
+const el = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  if (props) Object.assign(e, props);
+  for (const k of kids) e.append(k);
+  return e;
+};
+const params = new URLSearchParams(location.search);
+// Relais publics. Hôte et invités se connectent aux deux : si l'un tombe, l'autre suffit.
+const BROKERS = params.get('broker') ? [params.get('broker')] : [
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://broker.emqx.io:8084/mqtt',
+];
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';           // sans 0/O, 1/I/L
+const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => ALPHA[b % ALPHA.length]).join('');
+const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+const COLORS = ['#ff4d6d', '#ff8a1f', '#f5b800', '#2fbf71', '#12b5cb', '#3d7dff', '#8b5cf6', '#e0479e'];
+const topic = code => `partypads/v1/${code}`;
+const clientId = 'pp_' + rnd(10);
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
+}
+function openSheet(build) {
+  const sh = $('#sheet');
+  sh.replaceChildren();
+  build(sh);
+  $('#overlay').hidden = false;
+}
+function closeSheet() { $('#overlay').hidden = true; $('#sheet').replaceChildren(); }
+$('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeSheet(); });
+
+/* ════════ Relais (MQTT sur WebSocket) ════════ */
+let clients = [];
+function relayConnect({ subs, will, onConnect, onMessage, onStatus }) {
+  relayClose();
+  if (!window.mqtt) { onStatus(false); return; }
+  clients = BROKERS.map((url, i) => {
+    const c = mqtt.connect(url, {
+      clientId: clientId + '_' + i, clean: true, keepalive: 30,
+      reconnectPeriod: 2500, connectTimeout: 8000, will,
+    });
+    c.on('connect', () => { c.subscribe(subs); onConnect && onConnect(c); onStatus(true); });
+    c.on('message', (t, payload) => { try { onMessage(t, payload.toString()); } catch {} });
+    c.on('close', () => onStatus(relayOnline()));
+    c.on('error', () => {});
+    return c;
+  });
+}
+const relayOnline = () => clients.some(c => c.connected);
+function relayPublish(t, payload, opts) {
+  for (const c of clients) if (c.connected) c.publish(t, payload, opts || {});
+}
+function relayClose() {
+  for (const c of clients) { try { c.end(true); } catch {} }
+  clients = [];
+}
+
+/* ════════ Moteur audio (hôte uniquement) ════════ */
+let ctx, master;
+const buffers = new Map();   // id du pad -> AudioBuffer
+const playing = new Set();   // sources en cours
+function audio() {
+  if (!ctx) {
+    // iOS : catégorie "ambient" = se mélange à la musique des autres apps au lieu de la couper.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    master = ctx.createGain();
+    master.gain.value = masterVolume();
+    const limiter = ctx.createDynamicsCompressor();   // évite la saturation quand plusieurs sons se superposent
+    limiter.threshold.value = -6; limiter.ratio.value = 12; limiter.attack.value = 0.003;
+    master.connect(limiter); limiter.connect(ctx.destination);
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
+}
+const masterVolume = () => Math.pow(Number(store.get('pp_vol', '80')) / 100, 2);
+
+function fromSamples(samples) {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const k = peak ? 0.9 / peak : 1;
+  for (let i = 0; i < samples.length; i++) samples[i] *= k;
+  const b = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+  b.copyToChannel(samples, 0);
+  return b;
+}
+
+// Sons intégrés : synthétisés à la volée, aucun fichier embarqué.
+const TAU = Math.PI * 2;
+const SYNTHS = {
+  airhorn(sr) {
+    const d = 1.3, n = sr * d | 0, o = new Float32Array(n), f = [392, 466.2, 493.9], ph = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.015) * Math.min(1, (d - t) / 0.15);
+      const bend = 1 + 0.04 * Math.exp(-t * 18);
+      let s = 0;
+      for (let k = 0; k < 3; k++) { ph[k] = (ph[k] + f[k] * bend / sr) % 1; s += 2 * ph[k] - 1; }
+      o[i] = Math.tanh(s * 0.9) * env;
+    }
+    return o;
+  },
+  siren(sr) {
+    const d = 2.6, n = sr * d | 0, o = new Float32Array(n);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.05) * Math.min(1, (d - t) / 0.2);
+      const tri = 1 - Math.abs(((t / 1.3) % 1) * 2 - 1);
+      ph += (520 + 620 * tri) / sr;
+      const p = ph % 1;
+      o[i] = (Math.sin(TAU * p) * 0.75 + (2 * p - 1) * 0.25) * env;
+    }
+    return o;
+  },
+  laser(sr) {
+    const d = 0.45, n = sr * d | 0, o = new Float32Array(n);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      ph += 2600 * Math.exp(-t * 8) / sr;
+      o[i] = Math.tanh(Math.sin(TAU * ph) * 3) * Math.exp(-t * 6);
+    }
+    return o;
+  },
+  buzzer(sr) {
+    const d = 0.9, n = sr * d | 0, o = new Float32Array(n);
+    let p1 = 0, p2 = 0, lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.01) * Math.min(1, (d - t) / 0.05);
+      p1 = (p1 + 98 / sr) % 1; p2 = (p2 + 104 / sr) % 1;
+      const s = (p1 < 0.5 ? 1 : -1) + (p2 < 0.5 ? 1 : -1);
+      lp += (s - lp) * 0.25;
+      o[i] = lp * env;
+    }
+    return o;
+  },
+  applause(sr) {
+    const d = 3.2, n = sr * d | 0, raw = new Float32Array(n), o = new Float32Array(n);
+    const len = sr * 0.012 | 0;
+    for (let c = 0; c < 900; c++) {
+      const t = Math.random() * (d - 0.05);
+      const dens = Math.min(1, t / 0.5) * Math.min(1, (d - t) / 1.4);
+      if (Math.random() > dens) continue;
+      const start = t * sr | 0, amp = 0.4 + Math.random() * 0.6, tau = sr * (0.002 + Math.random() * 0.003);
+      for (let j = 0; j < len && start + j < n; j++) raw[start + j] += (Math.random() * 2 - 1) * Math.exp(-j / tau) * amp;
+    }
+    let a = 0, b = 0;   // passe-bande grossier : deux passe-bas soustraits
+    for (let i = 0; i < n; i++) { a += (raw[i] - a) * 0.45; b += (raw[i] - b) * 0.08; o[i] = a - b; }
+    return o;
+  },
+  rimshot(sr) {
+    const d = 1.5, n = sr * d | 0, o = new Float32Array(n);
+    const tom = (at, f0, f1) => {
+      let ph = 0;
+      for (let i = at * sr | 0; i < n; i++) {
+        const t = i / sr - at;
+        if (t > 0.35) break;
+        ph += (f1 + (f0 - f1) * Math.exp(-t * 25)) / sr;
+        o[i] += Math.sin(TAU * ph) * Math.exp(-t * 14);
+      }
+    };
+    tom(0, 220, 130); tom(0.17, 170, 95);
+    let hp = 0, prev = 0;
+    for (let i = 0.42 * sr | 0; i < n; i++) {
+      const t = i / sr - 0.42, x = Math.random() * 2 - 1;
+      hp = 0.85 * (hp + x - prev); prev = x;
+      o[i] += hp * Math.exp(-t * 4.5) * 0.7;
+    }
+    tom(0.42, 120, 50);
+    return o;
+  },
+};
+const DEFAULT_PADS = [
+  ['airhorn', 'Corne de brume'], ['siren', 'Sirène'], ['laser', 'Laser'],
+  ['buzzer', 'Buzzer'], ['applause', 'Ovation'], ['rimshot', 'Ba-dum-tss'],
+];
+
+async function loadBuffer(pad) {
+  if (buffers.has(pad.id)) return buffers.get(pad.id);
+  audio();
+  let buf;
+  if (pad.kind === 'synth') buf = fromSamples(SYNTHS[pad.synth](ctx.sampleRate));
+  else if (pad.kind === 'lib') {
+    const r = await fetch('sons/' + encodeURIComponent(pad.file));
+    if (!r.ok) throw new Error('son introuvable');
+    buf = await ctx.decodeAudioData(await r.arrayBuffer());
+  } else buf = await ctx.decodeAudioData(pad.data.slice(0));   // copie : le décodage consomme le tampon
+  buffers.set(pad.id, buf);
+  return buf;
+}
+
+async function playPad(pad) {
+  audio();
+  let buf;
+  try { buf = await loadBuffer(pad); } catch { toast(`Impossible de lire « ${pad.name} »`); return; }
+  if (playing.size >= 12) { const oldest = playing.values().next().value; try { oldest.stop(); } catch {} }
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buf; g.gain.value = Math.pow(pad.vol ?? 1, 2);
+  src.connect(g); g.connect(master);
+  playing.add(src);
+  const node = document.querySelector(`#hostGrid [data-id="${pad.id}"]`);
+  if (node) node.classList.add('on');
+  src.onended = () => {
+    playing.delete(src);
+    if (node && ![...playing].some(s => s.padId === pad.id)) node.classList.remove('on');
+  };
+  src.padId = pad.id;
+  src.start();
+  stats.played++;
+}
+function stopAll() {
+  for (const s of [...playing]) { try { s.stop(); } catch {} }
+}
+const stats = { played: 0, remote: 0 };   // compteurs lus par les tests
+
+/* ════════ Stockage des pads (IndexedDB) ════════ */
+let dbPromise;
+const openDb = () => dbPromise || (dbPromise = new Promise((res, rej) => {
+  const r = indexedDB.open('partypads', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('pads', { keyPath: 'id' });
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+}));
+async function dbAll() {
+  try {
+    const d = await openDb();
+    return await new Promise((res, rej) => {
+      const q = d.transaction('pads').objectStore('pads').getAll();
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+    });
+  } catch { return null; }
+}
+async function dbRun(fn) {
+  try { const d = await openDb(); fn(d.transaction('pads', 'readwrite').objectStore('pads')); } catch {}
+}
+const savePad = p => dbRun(s => s.put(p));
+const removePad = id => dbRun(s => s.delete(id));
+
+/* ════════ Mode hôte ════════ */
+let pads = [], room = '', editing = false, remotesAllowed = true;
+const seen = new Map();        // télécommandes vues récemment : id -> horodatage
+const lastFrom = new Map();    // anti-spam : id -> horodatage du dernier déclenchement
+const recent = [];             // identifiants de messages déjà traités (un message arrive par chaque relais)
+
+async function startHost() {
+  show('host');
+  audio();
+  store.set('pp_mode', 'host');
+  $('#masterVol').value = store.get('pp_vol', '80');
+  remotesAllowed = store.get('pp_allow', '1') === '1';
+
+  const saved = await dbAll();
+  if (saved && saved.length) pads = saved.sort((a, b) => a.order - b.order);
+  else if (!saved || store.get('pp_seeded', '') !== '1') {
+    pads = DEFAULT_PADS.map(([synth, name], i) => ({ id: 's_' + synth, kind: 'synth', synth, name, color: i % COLORS.length, vol: 1, order: i }));
+    pads.forEach(savePad);
+    store.set('pp_seeded', '1');
+  }
+  await mergeLibrary();
+  renderHost();
+  pads.forEach(p => loadBuffer(p).catch(() => {}));   // pré-chargement : premier appui sans délai
+
+  room = cleanCode(store.get('pp_room', ''));
+  if (room.length !== 5) { room = rnd(5); store.set('pp_room', room); }
+  hostConnect();
+  keepAwake();
+}
+
+// Bibliothèque partagée : les fichiers du dossier « sons/ » du dépôt, livrés avec l'app.
+let hiddenLib = [];
+async function mergeLibrary() {
+  let lib = [];
+  try { const r = await fetch('sons/index.json', { cache: 'no-store' }); if (r.ok) lib = await r.json(); } catch {}
+  if (!Array.isArray(lib)) lib = [];
+  try { hiddenLib = JSON.parse(store.get('pp_hidden', '[]')); } catch { hiddenLib = []; }
+  const files = new Set(lib.map(x => String(x.file)));
+  // un son retiré du dépôt disparaît de l'app
+  for (const p of pads.filter(p => p.kind === 'lib' && !files.has(p.file))) { removePad(p.id); buffers.delete(p.id); }
+  pads = pads.filter(p => p.kind !== 'lib' || files.has(p.file));
+  for (const x of lib) {
+    const file = String(x.file), id = 'l_' + file;
+    if (hiddenLib.includes(file) || pads.some(p => p.id === id)) continue;
+    const pad = { id, kind: 'lib', file, name: String(x.name || file).slice(0, 28), color: pads.length % COLORS.length, vol: 1, order: (pads.at(-1)?.order ?? -1) + 1 };
+    pads.push(pad); savePad(pad);
+  }
+}
+
+function hostConnect() {
+  const base = topic(room);
+  relayConnect({
+    subs: [base + '/trig', base + '/hello'],
+    will: { topic: base + '/host', payload: '0', retain: true },
+    onConnect: c => {
+      c.publish(base + '/host', '1', { retain: true });
+      c.publish(base + '/pads', padsPayload(), { retain: true });
+    },
+    onMessage: hostMessage,
+    onStatus: hostStatus,
+  });
+  hostStatus(false);
+}
+const padsPayload = () => JSON.stringify({ v: 1, pads: pads.map(p => ({ i: p.id, n: p.name, c: p.color })) });
+function publishPads() { relayPublish(topic(room) + '/pads', padsPayload(), { retain: true }); }
+
+function hostMessage(t, text) {
+  const msg = JSON.parse(text);
+  if (!msg || typeof msg !== 'object') return;
+  const from = String(msg.c || '').slice(0, 24), name = String(msg.n || 'Invité').slice(0, 16), now = Date.now();
+  if (!from) return;
+  seen.set(from, now);
+  if (t.endsWith('/hello')) { hostStatus(relayOnline()); return; }
+  if (!remotesAllowed) return;
+  const mid = String(msg.m || '');
+  if (!mid || recent.includes(mid)) return;
+  recent.push(mid); if (recent.length > 200) recent.shift();
+  if (now - (lastFrom.get(from) || 0) < 120) return;
+  lastFrom.set(from, now);
+  const pad = pads.find(p => p.id === msg.p);
+  if (!pad) return;
+  stats.remote++;
+  playPad(pad);
+  const a = $('#activity');
+  a.replaceChildren(el('b', { textContent: name }), ' → ' + pad.name);
+}
+
+function hostStatus(online) {
+  const chip = $('#hostChip'), now = Date.now();
+  for (const [id, ts] of seen) if (now - ts > 50000) seen.delete(id);
+  chip.className = 'chip' + (online ? ' ok' : '');
+  chip.lastElementChild.textContent = !window.mqtt ? 'Solo' : !online ? 'Hors ligne'
+    : seen.size ? `${seen.size} télécommande${seen.size > 1 ? 's' : ''}` : 'En ligne';
+}
+setInterval(() => { if (!$('#host').hidden) hostStatus(relayOnline()); }, 10000);
+
+function renderHost() {
+  const grid = $('#hostGrid');
+  grid.classList.toggle('editing', editing);
+  grid.replaceChildren();
+  if (!pads.length) grid.append(el('div', { className: 'empty', textContent: 'Aucun son. Ajoute des fichiers audio avec « + Sons ».' }));
+  for (const p of pads) {
+    const b = el('button', { className: 'pad' }, el('span', { textContent: p.name }));
+    b.dataset.id = p.id;
+    b.style.setProperty('--c', COLORS[p.color % COLORS.length]);
+    b.addEventListener('click', () => editing ? editPad(p) : playPad(p));
+    grid.append(b);
+  }
+  $('#editBtn').classList.toggle('active', editing);
+  $('#editBtn').textContent = editing ? 'Terminé' : 'Modifier';
+}
+
+async function importFiles(files) {
+  audio();
+  let added = 0;
+  for (const f of files) {
+    try {
+      const data = await f.arrayBuffer();
+      const buf = await ctx.decodeAudioData(data.slice(0));
+      const id = 'f_' + rnd(8);
+      const pad = {
+        id, kind: 'file', data, name: f.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Son',
+        color: pads.length % COLORS.length, vol: 1, order: (pads.at(-1)?.order ?? -1) + 1,
+      };
+      buffers.set(id, buf);
+      pads.push(pad); savePad(pad); added++;
+    } catch { toast(`Format non lu : ${f.name}`); }
+  }
+  if (added) { renderHost(); publishPads(); toast(`${added} son${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''}`); }
+}
+
+function editPad(pad) {
+  openSheet(sh => {
+    const nameIn = el('input', { className: 'field', value: pad.name, maxLength: 28 });
+    const vol = el('input', { type: 'range', min: 0, max: 100, value: Math.round((pad.vol ?? 1) * 100) });
+    const sw = el('div', { className: 'swatches' });
+    COLORS.forEach((c, i) => {
+      const s = el('button', { className: 'sw' + (i === pad.color ? ' sel' : '') });
+      s.style.setProperty('--c', c);
+      s.setAttribute('aria-label', 'Couleur ' + (i + 1));
+      s.addEventListener('click', () => { pad.color = i; for (const x of sw.children) x.classList.toggle('sel', x === s); });
+      sw.append(s);
+    });
+    const commit = () => {
+      pad.name = nameIn.value.trim().slice(0, 28) || pad.name;
+      pad.vol = Number(vol.value) / 100;
+      savePad(pad); renderHost(); publishPads();
+    };
+    const move = dir => {
+      const i = pads.indexOf(pad), j = i + dir;
+      if (j < 0 || j >= pads.length) return;
+      [pads[i], pads[j]] = [pads[j], pads[i]];
+      pads.forEach((p, k) => { p.order = k; savePad(p); });
+      commit();
+    };
+    sh.append(
+      el('h2', { textContent: 'Modifier le pad' }),
+      el('div', null, el('label', { className: 'lbl', textContent: 'Nom' }), nameIn),
+      el('div', null, el('label', { className: 'lbl', textContent: 'Volume de ce son' }), vol),
+      el('div', null, el('label', { className: 'lbl', textContent: 'Couleur' }), sw),
+      el('div', { className: 'row' },
+        el('button', { className: 'btn grow', textContent: '◀ Avant', onclick: () => move(-1) }),
+        el('button', { className: 'btn grow', textContent: 'Après ▶', onclick: () => move(1) }),
+        el('button', { className: 'btn grow', textContent: '▶ Tester', onclick: () => { pad.vol = Number(vol.value) / 100; playPad(pad); } })),
+      el('div', { className: 'row' },
+        el('button', { className: 'btn danger grow', textContent: 'Supprimer', onclick: () => {
+          pads = pads.filter(p => p !== pad); buffers.delete(pad.id); removePad(pad.id);
+          if (pad.kind === 'lib') { hiddenLib.push(pad.file); store.set('pp_hidden', JSON.stringify(hiddenLib)); }
+          renderHost(); publishPads(); closeSheet();
+        } }),
+        el('button', { className: 'btn primary grow', textContent: 'Enregistrer', onclick: () => { commit(); closeSheet(); } })),
+    );
+  });
+}
+
+function inviteSheet() {
+  const inApp = location.hostname === 'appassets.androidplatform.net';
+  const cfg = window.PP_CONFIG || {};
+  const baseUrl = inApp ? (cfg.remoteUrl || '') : location.origin + location.pathname;
+  const hosted = /^https?:\/\//.test(baseUrl);
+  const link = baseUrl + '?room=' + room;
+  openSheet(sh => {
+    sh.append(el('h2', { textContent: 'Inviter des télécommandes' }));
+    if (!window.mqtt) sh.append(el('p', { className: 'muted', textContent: 'Relais indisponible (pas de connexion internet ?) : mode solo uniquement.' }));
+    if (hosted && window.qrcode) {
+      const q = qrcode(0, 'M'); q.addData(link); q.make();
+      const box = el('div', { className: 'qr' });
+      box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });   // SVG généré localement à partir du lien
+      sh.append(box);
+    }
+    sh.append(el('div', { className: 'bigcode', textContent: room }));
+    sh.append(el('p', { className: 'link', textContent: hosted ? link : "Pas d'adresse web configurée pour les invités : ils doivent ouvrir la version web et saisir le code." }));
+    if (hosted) sh.append(el('button', { className: 'btn primary', textContent: 'Partager le lien', onclick: async () => {
+      try {
+        if (window.SoundBoxNative) SoundBoxNative.share('Rejoins la salle ' + room + ' : ' + link);
+        else if (navigator.share) await navigator.share({ title: 'SoundBox', text: 'Rejoins la salle ' + room, url: link });
+        else { await navigator.clipboard.writeText(link); toast('Lien copié'); }
+      } catch {}
+    } }));
+    const allow = el('input', { type: 'checkbox', checked: remotesAllowed });
+    allow.addEventListener('change', () => { remotesAllowed = allow.checked; store.set('pp_allow', allow.checked ? '1' : '0'); });
+    sh.append(el('label', { className: 'switch' }, el('span', { textContent: 'Autoriser les télécommandes' }), allow));
+    sh.append(el('div', { className: 'row' },
+      el('button', { className: 'btn grow', textContent: 'Nouveau code', onclick: () => {
+        const old = topic(room);
+        relayPublish(old + '/pads', '', { retain: true });   // efface l'ancienne salle
+        relayPublish(old + '/host', '', { retain: true });
+        room = rnd(5); store.set('pp_room', room); seen.clear();
+        setTimeout(() => { hostConnect(); inviteSheet(); }, 300);
+      } }),
+      el('button', { className: 'btn grow', textContent: 'Fermer', onclick: closeSheet })));
+  });
+}
+
+let wakeLock;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !$('#host').hidden) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!$('#host').hidden) { audio(); keepAwake(); }
+});
+
+$('#goHost').addEventListener('click', startHost);
+$('#inviteBtn').addEventListener('click', inviteSheet);
+$('#stopBtn').addEventListener('click', stopAll);
+$('#addBtn').addEventListener('click', () => $('#fileIn').click());
+$('#fileIn').addEventListener('change', e => { importFiles([...e.target.files]); e.target.value = ''; });
+$('#editBtn').addEventListener('click', () => { editing = !editing; renderHost(); });
+$('#masterVol').addEventListener('input', e => {
+  store.set('pp_vol', e.target.value);
+  if (master) master.gain.value = masterVolume();
+});
+
+/* ════════ Mode télécommande ════════ */
+let remotePads = [], hostOn = false, helloTimer;
+const cooldown = new Map();
+
+function startRemote(code) {
+  room = cleanCode(code);
+  if (room.length !== 5) { toast('Code à 5 caractères'); return; }
+  const name = ($('#nameIn').value.trim() || 'Invité').slice(0, 16);
+  store.set('pp_name', name); store.set('pp_mode', 'remote'); store.set('pp_last', room);
+  show('remote');
+  $('#remoteCode').textContent = room;
+  remotePads = []; hostOn = false; renderRemote();
+  const base = topic(room);
+  const hello = () => relayPublish(base + '/hello', JSON.stringify({ c: clientId, n: name }));
+  relayConnect({
+    subs: [base + '/pads', base + '/host'],
+    onConnect: () => setTimeout(hello, 200),
+    onMessage: (t, text) => {
+      if (t.endsWith('/host')) hostOn = text === '1';
+      else if (t.endsWith('/pads') && text) {
+        const msg = JSON.parse(text);
+        if (!msg || !Array.isArray(msg.pads)) return;
+        remotePads = msg.pads.slice(0, 64).map(p => ({ id: String(p.i).slice(0, 24), name: String(p.n).slice(0, 28), color: Number(p.c) | 0 }));
+      } else if (t.endsWith('/pads')) remotePads = [];
+      renderRemote();
+    },
+    onStatus: renderRemote,
+  });
+  clearInterval(helloTimer);
+  helloTimer = setInterval(hello, 20000);
+  if (!window.mqtt) toast('Relais indisponible : vérifie la connexion internet');
+}
+
+function renderRemote() {
+  const online = relayOnline(), chip = $('#remoteChip');
+  chip.className = 'chip' + (online && hostOn ? ' ok' : online ? ' warn' : '');
+  chip.lastElementChild.textContent = !online ? 'Connexion…' : hostOn ? 'Connecté' : 'Hôte absent';
+  $('#remoteInfo').textContent = online && hostOn ? 'Les sons sortent sur l\'enceinte de l\'hôte.' : '';
+  const grid = $('#remoteGrid');
+  grid.replaceChildren();
+  if (!remotePads.length) {
+    grid.append(el('div', { className: 'empty', textContent: online ? "En attente de l'hôte… Vérifie le code." : 'Connexion au relais…' }));
+    return;
+  }
+  const name = store.get('pp_name', 'Invité');
+  for (const p of remotePads) {
+    const b = el('button', { className: 'pad' }, el('span', { textContent: p.name }));
+    b.style.setProperty('--c', COLORS[Math.abs(p.color) % COLORS.length]);
+    b.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - (cooldown.get(p.id) || 0) < 250) return;
+      cooldown.set(p.id, now);
+      if (!relayOnline()) { toast('Pas de connexion'); return; }
+      relayPublish(topic(room) + '/trig', JSON.stringify({ p: p.id, n: name, c: clientId, m: rnd(8) }));
+      if (navigator.vibrate) navigator.vibrate(15);
+      b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 180);
+    });
+    grid.append(b);
+  }
+}
+
+$('#goRemote').addEventListener('click', () => startRemote($('#codeIn').value));
+$('#codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startRemote($('#codeIn').value); });
+$('#leaveBtn').addEventListener('click', () => {
+  clearInterval(helloTimer); relayClose();
+  history.replaceState(null, '', location.pathname);
+  show('home');
+});
+
+/* ════════ Démarrage ════════ */
+$('#nameIn').value = store.get('pp_name', '');
+$('#codeIn').value = cleanCode(params.get('room') || store.get('pp_last', ''));
+// Un lien d'invitation ouvre directement la télécommande (elle ne joue aucun son : pas besoin d'un appui).
+if (cleanCode(params.get('room')).length === 5) startRemote(params.get('room'));
+
+window.__pp = { stats, get pads() { return pads; }, get room() { return room; }, get remotePads() { return remotePads; } };
+})();
+</script>
+</body>
+</html>
