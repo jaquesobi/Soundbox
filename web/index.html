@@ -309,111 +309,11 @@ function duck(on) {
   } else duckTimer = setTimeout(() => { if (ducked && !playing.size) { ducked = false; try { SoundBoxNative.duck(false); } catch {} } }, 250);
 }
 
-function fromSamples(samples) {
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
-  const k = peak ? 0.9 / peak : 1;
-  for (let i = 0; i < samples.length; i++) samples[i] *= k;
-  const b = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-  b.copyToChannel(samples, 0);
-  return b;
-}
-
-// Sons intégrés : synthétisés à la volée, aucun fichier embarqué.
-const TAU = Math.PI * 2;
-const SYNTHS = {
-  airhorn(sr) {
-    const d = 1.3, n = sr * d | 0, o = new Float32Array(n), f = [392, 466.2, 493.9], ph = [0, 0, 0];
-    for (let i = 0; i < n; i++) {
-      const t = i / sr, env = Math.min(1, t / 0.015) * Math.min(1, (d - t) / 0.15);
-      const bend = 1 + 0.04 * Math.exp(-t * 18);
-      let s = 0;
-      for (let k = 0; k < 3; k++) { ph[k] = (ph[k] + f[k] * bend / sr) % 1; s += 2 * ph[k] - 1; }
-      o[i] = Math.tanh(s * 0.9) * env;
-    }
-    return o;
-  },
-  siren(sr) {
-    const d = 2.6, n = sr * d | 0, o = new Float32Array(n);
-    let ph = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / sr, env = Math.min(1, t / 0.05) * Math.min(1, (d - t) / 0.2);
-      const tri = 1 - Math.abs(((t / 1.3) % 1) * 2 - 1);
-      ph += (520 + 620 * tri) / sr;
-      const p = ph % 1;
-      o[i] = (Math.sin(TAU * p) * 0.75 + (2 * p - 1) * 0.25) * env;
-    }
-    return o;
-  },
-  laser(sr) {
-    const d = 0.45, n = sr * d | 0, o = new Float32Array(n);
-    let ph = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / sr;
-      ph += 2600 * Math.exp(-t * 8) / sr;
-      o[i] = Math.tanh(Math.sin(TAU * ph) * 3) * Math.exp(-t * 6);
-    }
-    return o;
-  },
-  buzzer(sr) {
-    const d = 0.9, n = sr * d | 0, o = new Float32Array(n);
-    let p1 = 0, p2 = 0, lp = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / sr, env = Math.min(1, t / 0.01) * Math.min(1, (d - t) / 0.05);
-      p1 = (p1 + 98 / sr) % 1; p2 = (p2 + 104 / sr) % 1;
-      const s = (p1 < 0.5 ? 1 : -1) + (p2 < 0.5 ? 1 : -1);
-      lp += (s - lp) * 0.25;
-      o[i] = lp * env;
-    }
-    return o;
-  },
-  applause(sr) {
-    const d = 3.2, n = sr * d | 0, raw = new Float32Array(n), o = new Float32Array(n);
-    const len = sr * 0.012 | 0;
-    for (let c = 0; c < 900; c++) {
-      const t = Math.random() * (d - 0.05);
-      const dens = Math.min(1, t / 0.5) * Math.min(1, (d - t) / 1.4);
-      if (Math.random() > dens) continue;
-      const start = t * sr | 0, amp = 0.4 + Math.random() * 0.6, tau = sr * (0.002 + Math.random() * 0.003);
-      for (let j = 0; j < len && start + j < n; j++) raw[start + j] += (Math.random() * 2 - 1) * Math.exp(-j / tau) * amp;
-    }
-    let a = 0, b = 0;   // passe-bande grossier : deux passe-bas soustraits
-    for (let i = 0; i < n; i++) { a += (raw[i] - a) * 0.45; b += (raw[i] - b) * 0.08; o[i] = a - b; }
-    return o;
-  },
-  rimshot(sr) {
-    const d = 1.5, n = sr * d | 0, o = new Float32Array(n);
-    const tom = (at, f0, f1) => {
-      let ph = 0;
-      for (let i = at * sr | 0; i < n; i++) {
-        const t = i / sr - at;
-        if (t > 0.35) break;
-        ph += (f1 + (f0 - f1) * Math.exp(-t * 25)) / sr;
-        o[i] += Math.sin(TAU * ph) * Math.exp(-t * 14);
-      }
-    };
-    tom(0, 220, 130); tom(0.17, 170, 95);
-    let hp = 0, prev = 0;
-    for (let i = 0.42 * sr | 0; i < n; i++) {
-      const t = i / sr - 0.42, x = Math.random() * 2 - 1;
-      hp = 0.85 * (hp + x - prev); prev = x;
-      o[i] += hp * Math.exp(-t * 4.5) * 0.7;
-    }
-    tom(0.42, 120, 50);
-    return o;
-  },
-};
-const DEFAULT_PADS = [
-  ['airhorn', 'Corne de brume'], ['siren', 'Sirène'], ['laser', 'Laser'],
-  ['buzzer', 'Buzzer'], ['applause', 'Ovation'], ['rimshot', 'Ba-dum-tss'],
-];
-
 async function loadBuffer(pad) {
   if (buffers.has(pad.id)) return buffers.get(pad.id);
   audio();
   let buf;
-  if (pad.kind === 'synth') buf = fromSamples(SYNTHS[pad.synth](ctx.sampleRate));
-  else if (pad.kind === 'lib') {
+  if (pad.kind === 'lib') {
     const r = await fetch('sons/' + encodeURIComponent(pad.file));
     if (!r.ok) throw new Error('son introuvable');
     buf = await ctx.decodeAudioData(await r.arrayBuffer());
@@ -487,13 +387,10 @@ async function startHost() {
   $('#duckIn').checked = store.get('pp_duck', '1') === '1';
   remotesAllowed = store.get('pp_allow', '1') === '1';
 
-  const saved = await dbAll();
-  if (saved && saved.length) pads = saved.sort((a, b) => a.order - b.order);
-  else if (!saved || store.get('pp_seeded', '') !== '1') {
-    pads = DEFAULT_PADS.map(([synth, name], i) => ({ id: 's_' + synth, kind: 'synth', synth, name, color: i % COLORS.length, vol: 1, order: i }));
-    pads.forEach(savePad);
-    store.set('pp_seeded', '1');
-  }
+  // Les anciens sons de base synthétisés n'existent plus : on les retire des installations existantes.
+  const saved = (await dbAll()) || [];
+  for (const p of saved.filter(p => p.kind === 'synth')) removePad(p.id);
+  pads = saved.filter(p => p.kind !== 'synth').sort((a, b) => a.order - b.order);
   await mergeLibrary();
   renderHost();
   pads.forEach(p => loadBuffer(p).catch(() => {}));   // pré-chargement : premier appui sans délai

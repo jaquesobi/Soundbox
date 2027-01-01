@@ -2,6 +2,7 @@
 
 Des sons par-dessus la musique, déclenchables par tout le monde.
 
+- **Sons** : uniquement ceux du dossier `sons/` et ceux importés depuis le téléphone.
 - **Hôte** : le téléphone Android connecté à l'enceinte, avec l'app (APK). Il joue les sons, même écran éteint ou avec une autre app affichée.
 - **Invités** : une page web, ouverte par QR code ou lien, sans installation. Leurs appuis sont relayés à l'hôte par internet.
 

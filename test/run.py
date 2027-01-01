@@ -4,6 +4,8 @@ from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:8080/?broker=ws://localhost:1884"
 CDN = {}
+import json, os
+N = len(json.load(open(os.path.join(os.path.dirname(__file__), "..", "dist", "sons", "index.json"))))  # sons de la bibliothèque
 errors = []
 
 def serve(body):
@@ -33,7 +35,7 @@ with sync_playwright() as p:
     host.goto(BASE)
     host.click("#goHost")
     host.wait_for_selector("#hostGrid .pad")
-    check("6 pads intégrés + 2 de la bibliothèque", host.locator("#hostGrid .pad").count() == 6)
+    check("pads = sons de la bibliothèque, sans sons de base", N >= 3 and host.locator("#hostGrid .pad").count() == N)
     host.wait_for_function("document.querySelector('#hostChip').classList.contains('ok')", timeout=8000)
     check("hôte connecté au relais", True)
     room = host.evaluate("window.__pp.room")
@@ -46,8 +48,8 @@ with sync_playwright() as p:
 
     # import d'un fichier audio
     host.set_input_files("#fileIn", {"name": "Mon jingle.wav", "mimeType": "audio/wav", "buffer": wav_bytes()})
-    host.wait_for_function("window.__pp.pads.length === 7")
-    check("import d'un .wav -> 7e pad", host.locator("#hostGrid .pad").nth(6).inner_text() == "Mon jingle")
+    host.wait_for_function(f"window.__pp.pads.length === {N + 1}")
+    check("import d'un .wav -> nouveau pad", host.locator("#hostGrid .pad").nth(N).inner_text() == "Mon jingle")
 
     # panneau d'invitation
     host.click("#inviteBtn")
@@ -58,11 +60,11 @@ with sync_playwright() as p:
     # télécommande via le lien
     remote = browser.new_context(**phone).new_page(); wire(remote, "remote")
     remote.goto(f"{BASE}&room={room}")
-    remote.wait_for_function("window.__pp.remotePads.length === 7", timeout=8000)
-    check("télécommande reçoit les 7 pads", remote.locator("#remoteGrid .pad").count() == 7)
+    remote.wait_for_function(f"window.__pp.remotePads.length === {N + 1}", timeout=8000)
+    check("télécommande reçoit tous les pads", remote.locator("#remoteGrid .pad").count() == N + 1)
     remote.wait_for_function("document.querySelector('#remoteChip').classList.contains('ok')")
     check("télécommande voit l'hôte en ligne", True)
-    remote.locator("#remoteGrid .pad").nth(6).click()
+    remote.locator("#remoteGrid .pad").nth(N).click()
     host.wait_for_function("window.__pp.stats.remote === 1 && window.__pp.stats.played === 2", timeout=5000)
     check("appui distant -> son joué chez l'hôte", True)
     check("activité affichée", "Mon jingle" in host.locator("#activity").inner_text())
@@ -88,10 +90,10 @@ with sync_playwright() as p:
 
     # persistance après rechargement
     host.reload(); host.click("#goHost"); host.wait_for_selector("#hostGrid .pad")
-    check("pads conservés après rechargement", host.locator("#hostGrid .pad").count() == 7
+    check("pads conservés après rechargement", host.locator("#hostGrid .pad").count() == N + 1
           and host.locator("#hostGrid .pad").nth(0).inner_text() == "Pouet")
     check("même code de salle après rechargement", host.evaluate("window.__pp.room") == room)
-    host.locator("#hostGrid .pad").nth(6).click()
+    host.locator("#hostGrid .pad").nth(N).click()
     host.wait_for_function("window.__pp.stats.played === 1")
     check("fichier importé rejouable après rechargement", True)
 
