@@ -159,8 +159,12 @@
   <div class="bottom">
     <div class="row">
       <span class="muted">Volume</span>
-      <input type="range" id="masterVol" min="0" max="100" step="1" aria-label="Volume des sons">
+      <input type="range" id="masterVol" min="0" max="200" step="5" aria-label="Volume des sons">
+      <span class="muted" id="volLabel" style="min-width:48px;text-align:right"></span>
     </div>
+    <label class="switch muted" id="duckRow" hidden>
+      <span>Baisser la musique pendant les sons</span><input type="checkbox" id="duckIn">
+    </label>
     <div class="row">
       <button class="btn danger grow" id="stopBtn">■ Stop</button>
       <button class="btn grow" id="addBtn">+ Sons</button>
@@ -280,7 +284,30 @@ function audio() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
-const masterVolume = () => Math.pow(Number(store.get('pp_vol', '80')) / 100, 2);
+const masterVolume = () => Math.pow(Number(store.get('pp_vol', '120')) / 100, 2);   // jusqu'à 200 % : le limiteur contient les crêtes
+
+// Mise à niveau : chaque son est ramené au même niveau de crête, pour qu'un fichier enregistré bas ne soit pas noyé.
+const norm = new Map();
+function level(id, buf) {
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) { const v = d[i] < 0 ? -d[i] : d[i]; if (v > peak) peak = v; }
+  }
+  norm.set(id, peak > 0.001 ? Math.min(8, 0.95 / peak) : 1);
+  return buf;
+}
+
+// Dans l'app Android : demande au système d'atténuer la musique des autres apps pendant qu'un son joue.
+const canDuck = !!(window.SoundBoxNative && SoundBoxNative.duck);
+let ducked = false, duckTimer;
+function duck(on) {
+  if (!canDuck) return;
+  clearTimeout(duckTimer);
+  if (on) {
+    if (!ducked && store.get('pp_duck', '1') === '1') { ducked = true; try { SoundBoxNative.duck(true); } catch {} }
+  } else duckTimer = setTimeout(() => { if (ducked && !playing.size) { ducked = false; try { SoundBoxNative.duck(false); } catch {} } }, 250);
+}
 
 function fromSamples(samples) {
   let peak = 0;
@@ -391,7 +418,7 @@ async function loadBuffer(pad) {
     if (!r.ok) throw new Error('son introuvable');
     buf = await ctx.decodeAudioData(await r.arrayBuffer());
   } else buf = await ctx.decodeAudioData(pad.data.slice(0));   // copie : le décodage consomme le tampon
-  buffers.set(pad.id, buf);
+  buffers.set(pad.id, level(pad.id, buf));
   return buf;
 }
 
@@ -401,13 +428,15 @@ async function playPad(pad) {
   try { buf = await loadBuffer(pad); } catch { toast(`Impossible de lire « ${pad.name} »`); return; }
   if (playing.size >= 12) { const oldest = playing.values().next().value; try { oldest.stop(); } catch {} }
   const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buf; g.gain.value = Math.pow(pad.vol ?? 1, 2);
+  src.buffer = buf; g.gain.value = Math.pow(pad.vol ?? 1, 2) * (norm.get(pad.id) || 1);
   src.connect(g); g.connect(master);
   playing.add(src);
+  duck(true);
   const node = document.querySelector(`#hostGrid [data-id="${pad.id}"]`);
   if (node) node.classList.add('on');
   src.onended = () => {
     playing.delete(src);
+    if (!playing.size) duck(false);
     if (node && ![...playing].some(s => s.padId === pad.id)) node.classList.remove('on');
   };
   src.padId = pad.id;
@@ -452,7 +481,10 @@ async function startHost() {
   show('host');
   audio();
   store.set('pp_mode', 'host');
-  $('#masterVol').value = store.get('pp_vol', '80');
+  $('#masterVol').value = store.get('pp_vol', '120');
+  $('#volLabel').textContent = $('#masterVol').value + ' %';
+  $('#duckRow').hidden = !canDuck;
+  $('#duckIn').checked = store.get('pp_duck', '1') === '1';
   remotesAllowed = store.get('pp_allow', '1') === '1';
 
   const saved = await dbAll();
@@ -566,7 +598,7 @@ async function importFiles(files) {
         id, kind: 'file', data, name: f.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Son',
         color: pads.length % COLORS.length, vol: 1, order: (pads.at(-1)?.order ?? -1) + 1,
       };
-      buffers.set(id, buf);
+      buffers.set(id, level(id, buf));
       pads.push(pad); savePad(pad); added++;
     } catch { toast(`Format non lu : ${f.name}`); }
   }
@@ -670,9 +702,11 @@ $('#inviteBtn').addEventListener('click', inviteSheet);
 $('#stopBtn').addEventListener('click', stopAll);
 $('#addBtn').addEventListener('click', () => $('#fileIn').click());
 $('#fileIn').addEventListener('change', e => { importFiles([...e.target.files]); e.target.value = ''; });
+$('#duckIn').addEventListener('change', e => { store.set('pp_duck', e.target.checked ? '1' : '0'); if (!e.target.checked && ducked) { ducked = false; SoundBoxNative.duck(false); } });
 $('#editBtn').addEventListener('click', () => { editing = !editing; renderHost(); });
 $('#masterVol').addEventListener('input', e => {
   store.set('pp_vol', e.target.value);
+  $('#volLabel').textContent = e.target.value + ' %';
   if (master) master.gain.value = masterVolume();
 });
 

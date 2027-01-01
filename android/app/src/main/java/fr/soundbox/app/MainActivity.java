@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private AudioFocusRequest duckRequest;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -104,8 +108,36 @@ public class MainActivity extends Activity {
         startForegroundService(new Intent(this, KeepAliveService.class));
     }
 
+    /**
+     * Demande (ou rend) un focus audio « transitoire, atténuation permise » : le système baisse
+     * alors le volume des autres apps (Spotify…) sans les mettre en pause, puis le rétablit.
+     */
+    private synchronized void setDucking(boolean on) {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        if (on) {
+            if (duckRequest != null) return;
+            duckRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build())
+                    .setOnAudioFocusChangeListener(change -> { })
+                    .build();
+            am.requestAudioFocus(duckRequest);
+        } else if (duckRequest != null) {
+            am.abandonAudioFocusRequest(duckRequest);
+            duckRequest = null;
+        }
+    }
+
     /** Fonctions natives appelables depuis la page. */
     private class Bridge {
+        @JavascriptInterface
+        public void duck(boolean on) {
+            setDucking(on);
+        }
+
         @JavascriptInterface
         public void share(String text) {
             Intent send = new Intent(Intent.ACTION_SEND);
@@ -144,6 +176,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (current.get() == this) current.clear();
+        setDucking(false);
         stopService(new Intent(this, KeepAliveService.class));
         if (web != null) {
             web.destroy();
