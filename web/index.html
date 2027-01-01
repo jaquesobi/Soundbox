@@ -116,6 +116,36 @@
     position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);z-index:20;
     background:#fff;color:#111;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;max-width:88%;text-align:center;
   }
+  /* quiz / buzzers */
+  .tabs{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px}
+  .tabs button{flex:1;min-height:38px;border-radius:10px;font-weight:650;color:var(--muted)}
+  .tabs button.sel{background:var(--panel2);color:var(--text)}
+  .quiz{display:flex;flex-direction:column;gap:12px;flex:1}
+  .team-k{--t:#e3342f;--tt:#fff}
+  .team-m{--t:#f4d35e;--tt:#2a2100}
+  .quizStatus{border-radius:var(--r);padding:22px 14px;text-align:center;background:var(--panel);border:1px solid var(--line)}
+  .quizStatus.won{background:var(--t);color:var(--tt);border-color:transparent}
+  .quizStatus .who{font-size:30px;font-weight:800;line-height:1.1}
+  .quizStatus .sub{font-size:14px;opacity:.85;margin-top:4px}
+  .scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .score{border-radius:var(--r);padding:12px;background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--t);text-align:center}
+  .score .lbl2{font-weight:700}
+  .score .val{font-size:40px;font-weight:800;line-height:1.1}
+  .score .row{justify-content:center;margin-top:6px}
+  .score .btn{min-width:52px;font-size:20px}
+  .scoreline{display:flex;justify-content:center;gap:14px;font-weight:700;margin-bottom:10px}
+  .scoreline span{padding:4px 12px;border-radius:99px;background:var(--t);color:var(--tt)}
+  .buzzWrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+  .buzzer{
+    width:min(72vw,300px);aspect-ratio:1;border-radius:50%;background:var(--t);color:var(--tt);
+    font-size:30px;font-weight:800;box-shadow:inset 0 -14px 0 rgba(0,0,0,.22),0 10px 30px rgba(0,0,0,.5);
+    transition:transform .06s,opacity .15s;
+  }
+  .buzzer:active{transform:scale(.95)}
+  .buzzer.off{opacity:.35}
+  .teamPick{display:flex;flex-direction:column;gap:12px;width:100%}
+  .teamPick button{min-height:84px;border-radius:var(--r);background:var(--t);color:var(--tt);font-size:24px;font-weight:800}
+  .buzzMsg{font-size:20px;font-weight:700;min-height:28px}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -154,8 +184,25 @@
     <span class="chip" id="hostChip"><i></i><span>Solo</span></span>
     <button class="btn small primary" id="inviteBtn">Inviter</button>
   </div>
+  <div class="tabs" id="hostTabs"><button data-v="pads" class="sel">Pads</button><button data-v="quiz">Quiz</button></div>
   <div class="activity" id="activity">Touche un pad pour jouer un son.</div>
   <div class="grid" id="hostGrid"></div>
+  <div class="quiz" id="quizPanel" hidden>
+    <label class="switch card"><span><b>Buzzers actifs</b><br><span class="muted">Les invités voient un gros buzzer par équipe.</span></span><input type="checkbox" id="quizOn"></label>
+    <div class="quizStatus" id="quizStatus"><div class="who"></div><div class="sub"></div></div>
+    <button class="btn primary" id="rearmBtn">Réarmer les buzzers</button>
+    <div class="scores">
+      <div class="score team-k"><div class="lbl2">Ketchup</div><div class="val" id="scoreK">0</div>
+        <div class="row"><button class="btn" data-s="k" data-d="-1" aria-label="Ketchup moins un">−</button><button class="btn" data-s="k" data-d="1" aria-label="Ketchup plus un">+</button></div></div>
+      <div class="score team-m"><div class="lbl2">Mayo</div><div class="val" id="scoreM">0</div>
+        <div class="row"><button class="btn" data-s="m" data-d="-1" aria-label="Mayo moins un">−</button><button class="btn" data-s="m" data-d="1" aria-label="Mayo plus un">+</button></div></div>
+    </div>
+    <div class="row">
+      <button class="btn small grow" id="testK">▶ Son Ketchup</button>
+      <button class="btn small grow" id="testM">▶ Son Mayo</button>
+      <button class="btn small grow danger" id="resetScores">Scores à 0</button>
+    </div>
+  </div>
   <div class="bottom">
     <div class="row">
       <span class="muted">Volume</span>
@@ -181,8 +228,10 @@
     <span class="chip" id="remoteChip"><i></i><span>Connexion…</span></span>
     <button class="btn small" id="leaveBtn">Quitter</button>
   </div>
+  <div class="tabs" id="remoteTabs" hidden><button data-v="buzz" class="sel">Buzzer</button><button data-v="pads">Pads</button></div>
   <div class="activity" id="remoteInfo"></div>
   <div class="grid" id="remoteGrid"></div>
+  <div class="buzzWrap" id="buzzView" hidden></div>
 </main>
 
 <div class="overlay" id="overlay" hidden><div class="sheet" id="sheet"></div></div>
@@ -309,11 +358,55 @@ function duck(on) {
   } else duckTimer = setTimeout(() => { if (ducked && !playing.size) { ducked = false; try { SoundBoxNative.duck(false); } catch {} } }, 250);
 }
 
+// Buzzers du quiz : deux sons synthétisés, volontairement opposés pour être reconnus à l'oreille.
+// Un fichier de la bibliothèque nommé « buzzer-ketchup… » ou « buzzer-mayo… » les remplace.
+const TAU = Math.PI * 2;
+const BUZZ = {
+  k(sr) {   // Ketchup : grave et rêche, un seul coup long
+    const d = 0.95, n = sr * d | 0, o = new Float32Array(n);
+    let p1 = 0, p2 = 0, p3 = 0, lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.008) * Math.min(1, (d - t) / 0.06);
+      p1 = (p1 + 82.4 / sr) % 1; p2 = (p2 + 87.3 / sr) % 1; p3 = (p3 + 164.8 / sr) % 1;
+      const x = (2 * p1 - 1) + (2 * p2 - 1) + (p3 < 0.5 ? 0.6 : -0.6);
+      lp += (Math.tanh(x * 1.6) - lp) * 0.35;
+      o[i] = lp * env;
+    }
+    return o;
+  },
+  m(sr) {   // Mayo : aigu et clair, deux coups brefs
+    const d = 0.46, n = sr * d | 0, o = new Float32Array(n);
+    for (const at of [0, 0.19]) {
+      let p1 = 0, p2 = 0;
+      for (let i = at * sr | 0; i < n; i++) {
+        const t = i / sr - at;
+        if (t > 0.24) break;
+        p1 += 1318.5 / sr; p2 += 1975.5 / sr;
+        o[i] += (Math.sin(TAU * p1) + 0.55 * Math.sin(TAU * p2)) * Math.min(1, t / 0.004) * Math.exp(-t * 16);
+      }
+    }
+    return o;
+  },
+};
+const QUIZ_PADS = {
+  k: { id: 'q_k', kind: 'quiz', team: 'k', name: 'Buzzer Ketchup', vol: 1 },
+  m: { id: 'q_m', kind: 'quiz', team: 'm', name: 'Buzzer Mayo', vol: 1 },
+};
+const TEAM = { k: 'Ketchup', m: 'Mayo' };
+
 async function loadBuffer(pad) {
   if (buffers.has(pad.id)) return buffers.get(pad.id);
   audio();
   let buf;
-  if (pad.kind === 'lib') {
+  if (pad.kind === 'quiz') {
+    const custom = pads.find(p => p.kind === 'lib' && p.file.startsWith(pad.team === 'k' ? 'buzzer-ketchup' : 'buzzer-mayo'));
+    if (custom) buf = await loadBuffer(custom);
+    else {
+      const samples = BUZZ[pad.team](ctx.sampleRate);
+      buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+      buf.copyToChannel(samples, 0);
+    }
+  } else if (pad.kind === 'lib') {
     const r = await fetch('sons/' + encodeURIComponent(pad.file));
     if (!r.ok) throw new Error('son introuvable');
     buf = await ctx.decodeAudioData(await r.arrayBuffer());
@@ -346,7 +439,7 @@ async function playPad(pad) {
 function stopAll() {
   for (const s of [...playing]) { try { s.stop(); } catch {} }
 }
-const stats = { played: 0, remote: 0 };   // compteurs lus par les tests
+const stats = { played: 0, remote: 0, buzz: 0 };   // compteurs lus par les tests
 
 /* ════════ Stockage des pads (IndexedDB) ════════ */
 let dbPromise;
@@ -420,14 +513,60 @@ async function mergeLibrary() {
   }
 }
 
+/* ──── Quiz : buzzers par équipe, premier arrivé premier servi ──── */
+let quiz = { on: false, locked: false, winner: null, k: 0, m: 0 };
+try { const q = JSON.parse(store.get('pp_quiz', '{}')); quiz.on = !!q.on; quiz.k = q.k | 0; quiz.m = q.m | 0; } catch {}
+function quizChanged() {
+  store.set('pp_quiz', JSON.stringify({ on: quiz.on, k: quiz.k, m: quiz.m }));
+  relayPublish(topic(room) + '/quiz', JSON.stringify(quiz), { retain: true });
+  renderQuiz();
+}
+function renderQuiz() {
+  $('#quizOn').checked = quiz.on;
+  $('#scoreK').textContent = quiz.k; $('#scoreM').textContent = quiz.m;
+  const st = $('#quizStatus'), w = quiz.winner;
+  st.className = 'quizStatus' + (w ? ' won team-' + w.t : '');
+  st.firstElementChild.textContent = !quiz.on ? 'Buzzers coupés' : w ? w.n : 'Prêt';
+  st.lastElementChild.textContent = !quiz.on ? 'Active-les pour commencer.' : w ? 'Équipe ' + TEAM[w.t] + ' a la main' : 'En attente du premier buzz…';
+  $('#rearmBtn').disabled = !quiz.locked;
+  $('#rearmBtn').style.opacity = quiz.locked ? 1 : .45;
+}
+function hostView(v) {
+  for (const b of $('#hostTabs').children) b.classList.toggle('sel', b.dataset.v === v);
+  $('#hostGrid').hidden = v !== 'pads'; $('#activity').hidden = v !== 'pads';
+  $('#quizPanel').hidden = v !== 'quiz';
+  $('#addBtn').hidden = $('#editBtn').hidden = v !== 'pads';
+  if (v === 'quiz') { renderQuiz(); loadBuffer(QUIZ_PADS.k).catch(() => {}); loadBuffer(QUIZ_PADS.m).catch(() => {}); }
+}
+function buzz(team, name, from) {
+  if (!quiz.on || quiz.locked || !TEAM[team]) return;
+  quiz.locked = true; quiz.winner = { n: name, t: team, c: from };
+  stats.buzz++;
+  playPad(QUIZ_PADS[team]);
+  hostView('quiz');
+  quizChanged();
+}
+$('#hostTabs').addEventListener('click', e => { if (e.target.dataset.v) hostView(e.target.dataset.v); });
+$('#quizOn').addEventListener('change', e => { quiz.on = e.target.checked; quiz.locked = false; quiz.winner = null; quizChanged(); });
+$('#rearmBtn').addEventListener('click', () => { quiz.locked = false; quiz.winner = null; quizChanged(); });
+$('#quizPanel').addEventListener('click', e => {
+  const t = e.target.dataset.s;
+  if (!t) return;
+  quiz[t] = Math.max(0, quiz[t] + Number(e.target.dataset.d)); quizChanged();
+});
+$('#resetScores').addEventListener('click', () => { quiz.k = quiz.m = 0; quizChanged(); });
+$('#testK').addEventListener('click', () => playPad(QUIZ_PADS.k));
+$('#testM').addEventListener('click', () => playPad(QUIZ_PADS.m));
+
 function hostConnect() {
   const base = topic(room);
   relayConnect({
-    subs: [base + '/trig', base + '/hello'],
+    subs: [base + '/trig', base + '/hello', base + '/buzz'],
     will: { topic: base + '/host', payload: '0', retain: true },
     onConnect: c => {
       c.publish(base + '/host', '1', { retain: true });
       c.publish(base + '/pads', padsPayload(), { retain: true });
+      c.publish(base + '/quiz', JSON.stringify(quiz), { retain: true });
     },
     onMessage: hostMessage,
     onStatus: hostStatus,
@@ -444,10 +583,11 @@ function hostMessage(t, text) {
   if (!from) return;
   seen.set(from, now);
   if (t.endsWith('/hello')) { hostStatus(relayOnline()); return; }
-  if (!remotesAllowed) return;
   const mid = String(msg.m || '');
   if (!mid || recent.includes(mid)) return;
   recent.push(mid); if (recent.length > 200) recent.shift();
+  if (t.endsWith('/buzz')) { buzz(String(msg.t), name, from); return; }
+  if (!remotesAllowed) return;
   if (now - (lastFrom.get(from) || 0) < 120) return;
   lastFrom.set(from, now);
   const pad = pads.find(p => p.id === msg.p);
@@ -578,6 +718,7 @@ function inviteSheet() {
         const old = topic(room);
         relayPublish(old + '/pads', '', { retain: true });   // efface l'ancienne salle
         relayPublish(old + '/host', '', { retain: true });
+        relayPublish(old + '/quiz', '', { retain: true });
         room = rnd(5); store.set('pp_room', room); seen.clear();
         setTimeout(() => { hostConnect(); inviteSheet(); }, 300);
       } }),
@@ -609,6 +750,7 @@ $('#masterVol').addEventListener('input', e => {
 
 /* ════════ Mode télécommande ════════ */
 let remotePads = [], hostOn = false, helloTimer;
+let rquiz = null, remoteView = 'buzz', myTeam = store.get('pp_team', '');
 const cooldown = new Map();
 
 function startRemote(code) {
@@ -618,14 +760,18 @@ function startRemote(code) {
   store.set('pp_name', name); store.set('pp_mode', 'remote'); store.set('pp_last', room);
   show('remote');
   $('#remoteCode').textContent = room;
-  remotePads = []; hostOn = false; renderRemote();
+  remotePads = []; hostOn = false; rquiz = null; renderRemote();
   const base = topic(room);
   const hello = () => relayPublish(base + '/hello', JSON.stringify({ c: clientId, n: name }));
   relayConnect({
-    subs: [base + '/pads', base + '/host'],
+    subs: [base + '/pads', base + '/host', base + '/quiz'],
     onConnect: () => setTimeout(hello, 200),
     onMessage: (t, text) => {
       if (t.endsWith('/host')) hostOn = text === '1';
+      else if (t.endsWith('/quiz')) {
+        const q = text ? JSON.parse(text) : null;
+        rquiz = q && typeof q === 'object' ? q : null;
+      }
       else if (t.endsWith('/pads') && text) {
         const msg = JSON.parse(text);
         if (!msg || !Array.isArray(msg.pads)) return;
@@ -645,6 +791,11 @@ function renderRemote() {
   chip.className = 'chip' + (online && hostOn ? ' ok' : online ? ' warn' : '');
   chip.lastElementChild.textContent = !online ? 'Connexion…' : hostOn ? 'Connecté' : 'Hôte absent';
   $('#remoteInfo').textContent = online && hostOn ? 'Les sons sortent sur l\'enceinte de l\'hôte.' : '';
+  const quizOn = !!(rquiz && rquiz.on), buzzShown = quizOn && remoteView === 'buzz';
+  $('#remoteTabs').hidden = !quizOn;
+  for (const b of $('#remoteTabs').children) b.classList.toggle('sel', b.dataset.v === remoteView);
+  $('#remoteGrid').hidden = buzzShown; $('#buzzView').hidden = !buzzShown;
+  if (buzzShown) { $('#remoteInfo').textContent = ''; renderBuzz(); }
   const grid = $('#remoteGrid');
   grid.replaceChildren();
   if (!remotePads.length) {
@@ -668,6 +819,37 @@ function renderRemote() {
   }
 }
 
+function renderBuzz() {
+  const v = $('#buzzView'), name = store.get('pp_name', 'Invité');
+  const scoreline = () => el('div', { className: 'scoreline' },
+    el('span', { className: 'team-k', textContent: 'Ketchup ' + (rquiz.k | 0) }),
+    el('span', { className: 'team-m', textContent: 'Mayo ' + (rquiz.m | 0) }));
+  if (!TEAM[myTeam]) {
+    // Choix de l'équipe : on ne reconstruit pas l'écran à chaque message, pour ne pas interrompre la saisie du prénom.
+    if (v.querySelector('.teamPick')) { v.firstElementChild.replaceWith(scoreline()); return; }
+    const who = el('input', { className: 'field', maxLength: 16, placeholder: 'Ton prénom', value: name === 'Invité' ? '' : name, id: 'buzzName' });
+    who.style.textAlign = 'center';
+    const pick = el('div', { className: 'teamPick' });
+    for (const t of ['k', 'm']) pick.append(el('button', { className: 'team-' + t, textContent: 'Équipe ' + TEAM[t],
+      onclick: () => { store.set('pp_name', who.value.trim().slice(0, 16) || 'Invité'); myTeam = t; store.set('pp_team', t); renderRemote(); } }));
+    v.replaceChildren(scoreline(), el('div', { className: 'buzzMsg', textContent: 'Ton prénom et ton équipe' }), who, pick);
+    return;
+  }
+  v.replaceChildren(scoreline());
+  const w = rquiz.winner, mine = w && w.c === clientId;
+  const msg = !w ? 'Prêt…' : mine ? 'Tu as la main !' : String(w.n).slice(0, 16) + ' (' + (TEAM[w.t] || '?') + ') a buzzé';
+  const b = el('button', { className: 'buzzer team-' + myTeam + (rquiz.locked && !mine ? ' off' : ''), textContent: TEAM[myTeam] });
+  b.addEventListener('click', () => {
+    if (rquiz.locked) return;
+    if (!relayOnline()) { toast('Pas de connexion'); return; }
+    relayPublish(topic(room) + '/buzz', JSON.stringify({ t: myTeam, n: name, c: clientId, m: rnd(8) }));
+    if (navigator.vibrate) navigator.vibrate(40);
+  });
+  v.append(el('div', { className: 'buzzMsg', textContent: msg }), b,
+    el('button', { className: 'btn small', textContent: "Changer d'équipe", onclick: () => { myTeam = ''; store.set('pp_team', ''); renderRemote(); } }));
+}
+$('#remoteTabs').addEventListener('click', e => { if (e.target.dataset.v) { remoteView = e.target.dataset.v; renderRemote(); } });
+
 $('#goRemote').addEventListener('click', () => startRemote($('#codeIn').value));
 $('#codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startRemote($('#codeIn').value); });
 $('#leaveBtn').addEventListener('click', () => {
@@ -682,7 +864,7 @@ $('#codeIn').value = cleanCode(params.get('room') || store.get('pp_last', ''));
 // Un lien d'invitation ouvre directement la télécommande (elle ne joue aucun son : pas besoin d'un appui).
 if (cleanCode(params.get('room')).length === 5) startRemote(params.get('room'));
 
-window.__pp = { stats, get pads() { return pads; }, get room() { return room; }, get remotePads() { return remotePads; } };
+window.__pp = { stats, get quiz() { return quiz; }, get rquiz() { return rquiz; }, get pads() { return pads; }, get room() { return room; }, get remotePads() { return remotePads; } };
 })();
 </script>
 </body>
